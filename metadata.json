@@ -1,0 +1,6 @@
+{
+  "name": "FieldClinic",
+  "description": "Offline-first clinical tablet app for Doctors and Community Health Workers with cryptographic activation, biometric lock, and voice print diarization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
