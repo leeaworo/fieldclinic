@@ -3,11 +3,19 @@ name: Build Android APK
 on:
   push:
     branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build:
+    name: Build Debug APK
     runs-on: ubuntu-latest
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
@@ -21,24 +29,40 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platform-tools
+            platforms;android-35
+            build-tools;35.0.0
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
 
-      - name: Build Debug APK
+      - name: Configure project environment
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           PROJECT_DIR=$(find . -maxdepth 3 \( -name "settings.gradle" -o -name "settings.gradle.kts" \) -printf '%h\n' | head -n 1)
           if [ -z "$PROJECT_DIR" ]; then
-            echo "Error: Could not find settings.gradle or settings.gradle.kts"
+            echo "::error::Could not locate settings.gradle or settings.gradle.kts in repository."
             exit 1
           fi
-          echo "Found Android project in: $PROJECT_DIR"
-          cd "$PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
 
-          if [ ! -f "local.properties" ]; then
-            echo "sdk.dir=$ANDROID_HOME" > local.properties
+          cd "$PROJECT_DIR"
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          if [ -n "$GEMINI_API_KEY" ]; then
+            echo "GEMINI_API_KEY=$GEMINI_API_KEY" >> local.properties
+            echo "apiKey=$GEMINI_API_KEY" >> local.properties
           fi
 
+      - name: Build Debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
           if [ -f "./gradlew" ]; then
             chmod +x gradlew
             ./gradlew assembleDebug --no-daemon --stacktrace
@@ -49,6 +73,7 @@ jobs:
       - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug-apk
-          path: "**/build/outputs/apk/debug/*.apk"
+          name: fieldclinic-debug-apk
+          path: "${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/*.apk"
+          retention-days: 14
           if-no-files-found: error
