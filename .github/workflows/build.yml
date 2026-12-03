@@ -10,7 +10,7 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
+      - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
@@ -24,16 +24,24 @@ jobs:
 
       - name: Build Debug APK
         run: |
+          PROJECT_DIR=$(find . -maxdepth 3 \( -name "settings.gradle" -o -name "settings.gradle.kts" \) -printf '%h\n' | head -n 1)
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "Error: Could not find settings.gradle or settings.gradle.kts"
+            exit 1
+          fi
+          echo "Found Android project in: $PROJECT_DIR"
+          cd "$PROJECT_DIR"
           if [ -f "./gradlew" ]; then
             chmod +x gradlew
-            ./gradlew assembleDebug
+            ./gradlew assembleDebug --no-daemon --stacktrace
           else
-            gradle assembleDebug
+            gradle assembleDebug --no-daemon --stacktrace
           fi
 
-      - name: Upload APK
+      - name: Upload Debug APK
         uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
           path: "**/build/outputs/apk/debug/*.apk"
+          if-no-files-found: error
 
