@@ -1,0 +1,18 @@
+{
+  "001": {
+    "facilityName": "Wuse General Hospital",
+    "lga": "AMAC"
+  },
+  "002": {
+    "facilityName": "Garki District Hospital",
+    "lga": "AMAC"
+  },
+  "003": {
+    "facilityName": "Kubwa General Hospital",
+    "lga": "Bwari"
+  },
+  "004": {
+    "facilityName": "Nyanya Primary Health Centre",
+    "lga": "AMAC"
+  }
+}
