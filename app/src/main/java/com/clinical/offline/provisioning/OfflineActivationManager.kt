@@ -50,8 +50,20 @@ class OfflineActivationManager(
     private val prefsManager: SecurePrefsManager,
 ) {
     private val appContext = context.applicationContext
+
     private val regionalAssetsRoot: File
         get() = File(appContext.filesDir, REGIONAL_ASSETS_DIR)
+
+    fun getModelsRootDir(createIfMissing: Boolean = true): File {
+        val root = appContext.getExternalFilesDir(MODELS_DIR)
+            ?: File(appContext.filesDir, MODELS_DIR)
+        if (createIfMissing && !root.exists()) {
+            root.mkdirs()
+        }
+        return root
+    }
+
+    fun getAdaptersRootDir(): File = File(getModelsRootDir(createIfMissing = false), ADAPTERS_DIR)
 
     suspend fun ensureRegionalAssetsUnpacked(): Result<File> = withContext(Dispatchers.IO) {
         runCatching {
@@ -149,7 +161,6 @@ class OfflineActivationManager(
             "Cryptographic signature verification failed. Check the token and try again."
         )
 
-        // Ensure regional assets archive is unpacked before validating region folder
         val unpackResult = ensureRegionalAssetsUnpacked()
         if (unpackResult.isFailure) {
             return@withContext ActivationResult.Failure(
@@ -165,10 +176,11 @@ class OfflineActivationManager(
             )
         }
 
-        // Prune all non-matching sibling folders and files only AFTER verifying target exists
-        val prunedCount = pruneNonMatchingRegions(targetRegionFolderName)
+        // Prune non-matching regional assets AND non-matching dialect adapters only after verifying target region
+        val prunedRegionsCount = pruneNonMatchingRegions(targetRegionFolderName)
+        val prunedAdaptersCount = pruneNonMatchingAdapters(targetRegionFolderName)
+        val totalPrunedCount = prunedRegionsCount + prunedAdaptersCount
 
-        // Parse facilities.json from the verified regional directory
         val facilityMetadata = loadFacilityMetadata(
             regionDir = targetRegionDir,
             stateCode = state,
@@ -182,7 +194,7 @@ class OfflineActivationManager(
             facilityName = facilityMetadata.facilityName,
             facilityLga = facilityMetadata.lga,
             role = resolvedRole,
-            prunedCount = prunedCount,
+            prunedCount = totalPrunedCount,
         )
 
         ActivationResult.Success(
@@ -192,7 +204,7 @@ class OfflineActivationManager(
             facilityName = facilityMetadata.facilityName,
             facilityLga = facilityMetadata.lga,
             role = resolvedRole,
-            prunedCount = prunedCount,
+            prunedCount = totalPrunedCount,
         )
     }
 
@@ -201,6 +213,21 @@ class OfflineActivationManager(
         var deletedCount = 0
         for (item in siblings) {
             if (item.name != activeFolderName) {
+                if (item.deleteRecursively()) {
+                    deletedCount++
+                }
+            }
+        }
+        return deletedCount
+    }
+
+    private fun pruneNonMatchingAdapters(activeRegionFolderName: String): Int {
+        val adaptersRoot = getAdaptersRootDir()
+        if (!adaptersRoot.exists() || !adaptersRoot.isDirectory) return 0
+        val entries = adaptersRoot.listFiles() ?: return 0
+        var deletedCount = 0
+        for (item in entries) {
+            if (item.name != activeRegionFolderName) {
                 if (item.deleteRecursively()) {
                     deletedCount++
                 }
@@ -274,9 +301,17 @@ class OfflineActivationManager(
         regionalAssetsRoot.listFiles()?.map { it.name }?.sorted() ?: emptyList()
     }
 
+    suspend fun listActiveAdapterDirectories(): List<String> = withContext(Dispatchers.IO) {
+        val adaptersRoot = getAdaptersRootDir()
+        if (!adaptersRoot.exists()) return@withContext emptyList()
+        adaptersRoot.listFiles()?.map { it.name }?.sorted() ?: emptyList()
+    }
+
     companion object {
         private const val ASSET_ZIP_NAME = "regional_assets.zip"
         private const val REGIONAL_ASSETS_DIR = "regional_assets"
+        private const val MODELS_DIR = "models"
+        private const val ADAPTERS_DIR = "adapters"
         private const val FACILITIES_FILE_NAME = "facilities.json"
         private const val PROTOCOLS_FILE_NAME = "protocols.json"
         private const val SHARED_SECRET = "HOSP_OFFLINE_KEY_2026"
@@ -319,3 +354,7 @@ class OfflineActivationManager(
         }
     }
 }
+
+
+---
+
