@@ -127,7 +127,23 @@ class SecurePrefsManager(context: Context) {
             .putString(KEY_CLINICAL_ROLE, role.code)
             .putInt(KEY_PRUNED_REGIONS_COUNT, prunedCount)
             .putString(KEY_ONBOARDING_STEP, OnboardingStep.PROFILE_SETUP.name)
-            .apply()
+            .commit()
+    }
+
+    fun clearProvisioning() {
+        prefs.edit()
+            .remove(KEY_COUNTRY_CODE)
+            .remove(KEY_STATE_CODE)
+            .remove(KEY_FACILITY_ID)
+            .remove(KEY_FACILITY_NAME)
+            .remove(KEY_FACILITY_LGA)
+            .remove(KEY_CLINICAL_ROLE)
+            .remove(KEY_CLINICIAN_NAME)
+            .putBoolean(KEY_FINGERPRINT_ENROLLED, false)
+            .putBoolean(KEY_ASSETS_UNPACKED, false)
+            .putInt(KEY_PRUNED_REGIONS_COUNT, 0)
+            .putString(KEY_ONBOARDING_STEP, OnboardingStep.ACTIVATION.name)
+            .commit()
     }
 
     fun getProvisionedProfile(): ProvisionedClinicProfile? {
