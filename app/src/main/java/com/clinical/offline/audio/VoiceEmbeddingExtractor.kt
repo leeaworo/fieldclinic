@@ -14,7 +14,7 @@ import kotlin.math.sqrt
 
 /**
  * Contract for speaker voice-print embedding extraction.
- * Allows swapping the acoustic DSP extractor with an on-device TFLite model without changing callers.
+ * Allows swapping the acoustic DSP extractor with an on-device model without changing callers.
  */
 interface VoiceEmbeddingExtractor {
     suspend fun extractEmbedding(wavFile: File): FloatArray
@@ -94,10 +94,10 @@ class AcousticFeatureEmbeddingExtractor : VoiceEmbeddingExtractor {
             start += hopSize
         }
 
-        val meanRms = frameRmsList.average().toFloat()
-        val stdRms = stdDev(frameRmsList, meanRms)
-        val meanZcr = frameZcrList.average().toFloat()
-        val stdZcr = stdDev(frameZcrList, meanZcr)
+        val meanRms = if (frameRmsList.isNotEmpty()) frameRmsList.average().toFloat() else 0f
+        val stdRms = if (frameRmsList.isNotEmpty()) stdDev(frameRmsList, meanRms) else 0f
+        val meanZcr = if (frameZcrList.isNotEmpty()) frameZcrList.average().toFloat() else 0f
+        val stdZcr = if (frameZcrList.isNotEmpty()) stdDev(frameZcrList, meanZcr) else 0f
         val meanCentroid = if (frameCentroidList.isNotEmpty()) frameCentroidList.average().toFloat() else 0f
         val stdCentroid = if (frameCentroidList.isNotEmpty()) stdDev(frameCentroidList, meanCentroid) else 0f
 
