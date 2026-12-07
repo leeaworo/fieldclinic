@@ -80,7 +80,7 @@ class VoiceRecorderManager(context: Context) {
                 return@launch
             }
 
-            val bufferSizeBytes = maxOf(minBufferSize * 2, SAMPLE_RATE_HZ * 2 / 5) // >= 200ms buffer
+            val bufferSizeBytes = maxOf(minBufferSize * 2, SAMPLE_RATE_HZ * 2 / 5)
             val audioRecord: AudioRecord = try {
                 AudioRecord(
                     MediaRecorder.AudioSource.VOICE_RECOGNITION,
@@ -89,12 +89,12 @@ class VoiceRecorderManager(context: Context) {
                     AudioFormat.ENCODING_PCM_16BIT,
                     bufferSizeBytes,
                 )
-            } catch (sec: SecurityException) {
+            } catch (_: SecurityException) {
                 _state.value = VoiceRecorderUiState(
                     status = VoiceRecordingStatus.Error("Microphone permission is required to capture your voice print.")
                 )
                 return@launch
-            } catch (e: IllegalArgumentException) {
+            } catch (_: IllegalArgumentException) {
                 _state.value = VoiceRecorderUiState(
                     status = VoiceRecordingStatus.Error("Unable to configure 16kHz microphone capture.")
                 )
@@ -152,7 +152,6 @@ class VoiceRecorderManager(context: Context) {
                             activeSpeechChunks++
                         }
 
-                        // Scale RMS gently for responsive visual feedback
                         val visualAmplitude = (chunkRms * 5.5f).coerceIn(0.08f, 1.0f)
                         _state.update { current ->
                             val updatedBars = (current.amplitudeBars.drop(1) + visualAmplitude)
@@ -168,6 +167,11 @@ class VoiceRecorderManager(context: Context) {
             } finally {
                 runCatching { audioRecord.stop() }
                 audioRecord.release()
+            }
+
+            if (!currentCoroutineContext().isActive) {
+                _state.value = VoiceRecorderUiState(status = VoiceRecordingStatus.Idle)
+                return@launch
             }
 
             val durationSec = totalSamples.toFloat() / SAMPLE_RATE_HZ.toFloat()
@@ -251,8 +255,8 @@ class VoiceRecorderManager(context: Context) {
             putInt(totalDataLen.toInt())
             put("WAVE".toByteArray(Charsets.US_ASCII))
             put("fmt ".toByteArray(Charsets.US_ASCII))
-            putInt(16) // PCM subchunk size
-            putShort(1) // AudioFormat = 1 (PCM)
+            putInt(16)
+            putShort(1)
             putShort(channels.toShort())
             putInt(sampleRate)
             putInt(byteRate.toInt())
