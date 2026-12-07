@@ -3,6 +3,8 @@ package com.clinical.offline.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.clinical.offline.ai.ActiveModelPaths
+import com.clinical.offline.ai.ModelPathProvider
 import com.clinical.offline.audio.AcousticFeatureEmbeddingExtractor
 import com.clinical.offline.audio.VoiceEmbeddingExtractor
 import com.clinical.offline.audio.VoiceRecorderManager
@@ -45,12 +47,14 @@ data class ClinicalUiState(
     val loginErrorMessage: String? = null,
     val regionalProtocols: List<ClinicalProtocol> = emptyList(),
     val activeRegionalDirectories: List<String> = emptyList(),
+    val modelPaths: ActiveModelPaths? = null,
 )
 
 class ClinicalViewModel(application: Application) : AndroidViewModel(application) {
 
     private val prefsManager = SecurePrefsManager(application)
     private val activationManager = OfflineActivationManager(application, prefsManager)
+    private val modelPathProvider = ModelPathProvider(application, prefsManager)
     private val voiceRecorderManager = VoiceRecorderManager(application)
     private val embeddingExtractor: VoiceEmbeddingExtractor = AcousticFeatureEmbeddingExtractor()
     private val voiceRepository = ClinicianVoiceRepository(
@@ -75,6 +79,8 @@ class ClinicalViewModel(application: Application) : AndroidViewModel(application
 
     private fun bootstrapApp() {
         viewModelScope.launch {
+            modelPathProvider.getModelsRootDir(createIfMissing = true)
+
             val savedStep = prefsManager.onboardingStep
             var prepareError: String? = null
 
@@ -96,6 +102,10 @@ class ClinicalViewModel(application: Application) : AndroidViewModel(application
                 emptyList()
             }
             val activeDirs = activationManager.listActiveRegionalDirectories()
+            val resolvedModels = modelPathProvider.resolveModels(
+                countryCode = currentProfile?.countryCode,
+                stateCode = currentProfile?.stateCode,
+            )
 
             _uiState.update {
                 it.copy(
@@ -106,6 +116,7 @@ class ClinicalViewModel(application: Application) : AndroidViewModel(application
                     assetPrepareError = prepareError,
                     regionalProtocols = protocols,
                     activeRegionalDirectories = activeDirs,
+                    modelPaths = resolvedModels,
                 )
             }
         }
@@ -140,6 +151,10 @@ class ClinicalViewModel(application: Application) : AndroidViewModel(application
                         result.stateCode,
                     )
                     val activeDirs = activationManager.listActiveRegionalDirectories()
+                    val resolvedModels = modelPathProvider.resolveModels(
+                        countryCode = result.countryCode,
+                        stateCode = result.stateCode,
+                    )
 
                     _uiState.update {
                         it.copy(
@@ -148,6 +163,7 @@ class ClinicalViewModel(application: Application) : AndroidViewModel(application
                             profile = updatedProfile,
                             regionalProtocols = protocols,
                             activeRegionalDirectories = activeDirs,
+                            modelPaths = resolvedModels,
                         )
                     }
                     onActivated()
@@ -267,12 +283,17 @@ class ClinicalViewModel(application: Application) : AndroidViewModel(application
                     profile.stateCode,
                 )
                 val activeDirs = activationManager.listActiveRegionalDirectories()
+                val resolvedModels = modelPathProvider.resolveModels(
+                    countryCode = profile.countryCode,
+                    stateCode = profile.stateCode,
+                )
                 _uiState.update {
                     it.copy(
                         isSavingVoicePrint = false,
                         profile = prefsManager.getProvisionedProfile(),
                         regionalProtocols = refreshedProtocols,
                         activeRegionalDirectories = activeDirs,
+                        modelPaths = resolvedModels,
                         showVoiceEnrollmentSuccessOverlay = true,
                     )
                 }
@@ -305,11 +326,16 @@ class ClinicalViewModel(application: Application) : AndroidViewModel(application
                 currentProfile.stateCode,
             )
             val activeDirs = activationManager.listActiveRegionalDirectories()
+            val resolvedModels = modelPathProvider.resolveModels(
+                countryCode = currentProfile.countryCode,
+                stateCode = currentProfile.stateCode,
+            )
             _uiState.update {
                 it.copy(
                     profile = currentProfile,
                     regionalProtocols = protocols,
                     activeRegionalDirectories = activeDirs,
+                    modelPaths = resolvedModels,
                 )
             }
         }
