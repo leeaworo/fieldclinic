@@ -31,9 +31,11 @@ import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.LocalHospital
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MedicalInformation
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
@@ -66,6 +68,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.clinical.offline.ai.ActiveModelPaths
 import com.clinical.offline.data.local.ClinicianVoiceEntity
 import com.clinical.offline.provisioning.ClinicalProtocol
 import com.clinical.offline.security.ClinicalRole
@@ -80,6 +83,7 @@ private enum class DashboardSheet {
     PROTOCOLS,
     TRIAGE,
     VOICE_PROFILE,
+    MODEL_HEALTH,
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -91,6 +95,7 @@ fun DashboardScreen(
     activeRegionalDirs: List<String>,
     onLockScreenClick: () -> Unit,
     modifier: Modifier = Modifier,
+    modelPaths: ActiveModelPaths? = null,
 ) {
     var activeSheet by remember { mutableStateOf<DashboardSheet?>(null) }
 
@@ -236,7 +241,9 @@ fun DashboardScreen(
                         activeRegionalDirs = activeRegionalDirs,
                         prunedCount = profile?.prunedRegionsCount ?: 0,
                         voiceReady = voiceReady,
+                        modelPaths = modelPaths,
                         onInspectVoicePrint = { activeSheet = DashboardSheet.VOICE_PROFILE },
+                        onInspectModelHealth = { activeSheet = DashboardSheet.MODEL_HEALTH },
                     )
                 }
 
@@ -311,6 +318,12 @@ fun DashboardScreen(
                 onDismiss = { activeSheet = null },
             )
         }
+        DashboardSheet.MODEL_HEALTH -> {
+            ModelHealthDialog(
+                modelPaths = modelPaths,
+                onDismiss = { activeSheet = null },
+            )
+        }
         null -> Unit
     }
 }
@@ -321,8 +334,13 @@ private fun ActiveRegionStorageBanner(
     activeRegionalDirs: List<String>,
     prunedCount: Int,
     voiceReady: Boolean,
+    modelPaths: ActiveModelPaths?,
     onInspectVoicePrint: () -> Unit,
+    onInspectModelHealth: () -> Unit,
 ) {
+    val modelsReady = modelPaths?.isReady == true
+    val missingCount = modelPaths?.missingFiles?.size ?: 0
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -332,13 +350,17 @@ private fun ActiveRegionStorageBanner(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
         tonalElevation = 2.dp,
     ) {
-        Column(modifier = Modifier.padding(20.dp)) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -382,47 +404,167 @@ private fun ActiveRegionStorageBanner(
                     }
                 }
 
-                Surface(
-                    onClick = onInspectVoicePrint,
-                    shape = RoundedCornerShape(50),
-                    color = if (voiceReady) {
-                        MaterialTheme.colorScheme.tertiaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceVariant
-                    },
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("diarization_ready_badge"),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Surface(
+                        onClick = onInspectModelHealth,
+                        shape = RoundedCornerShape(50),
+                        color = if (modelsReady) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.errorContainer
+                        },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("model_health_badge"),
                     ) {
-                        Icon(
-                            imageVector = if (voiceReady) Icons.Default.CheckCircle else Icons.Default.GraphicEq,
-                            contentDescription = "Voice print status",
-                            tint = if (voiceReady) {
-                                MaterialTheme.colorScheme.onTertiaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(16.dp),
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (voiceReady) "Diarization Ready" else "Voice Pending",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (voiceReady) {
-                                MaterialTheme.colorScheme.onTertiaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = if (modelsReady) Icons.Default.Memory else Icons.Default.Warning,
+                                contentDescription = "Model health status",
+                                tint = if (modelsReady) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                },
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (modelsReady) "Models Ready" else "Models Missing ($missingCount)",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (modelsReady) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                },
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = onInspectVoicePrint,
+                        shape = RoundedCornerShape(50),
+                        color = if (voiceReady) {
+                            MaterialTheme.colorScheme.tertiaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        },
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("diarization_ready_badge"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = if (voiceReady) Icons.Default.CheckCircle else Icons.Default.GraphicEq,
+                                contentDescription = "Voice print status",
+                                tint = if (voiceReady) {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (voiceReady) "Diarization Ready" else "Voice Pending",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (voiceReady) {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                            )
+                        }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun ModelHealthDialog(
+    modelPaths: ActiveModelPaths?,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Default.Memory,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        },
+        title = { Text("External AI Model Health") },
+        text = {
+            if (modelPaths == null) {
+                Text("Model path status has not been resolved yet.", style = MaterialTheme.typography.bodyMedium)
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (modelPaths.isReady) {
+                            "Status: READY (all required external models found)"
+                        } else {
+                            "Status: MISSING ${modelPaths.missingFiles.size} file(s)"
+                        },
+                        fontFamily = JetBrainsMonoFamily,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (modelPaths.isReady) {
+                            MaterialTheme.colorScheme.tertiary
+                        } else {
+                            MaterialTheme.colorScheme.error
+                        },
+                    )
+                    Text(
+                        text = "Root: ${modelPaths.modelsRootPath}",
+                        fontFamily = JetBrainsMonoFamily,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        text = "VAD: ${modelPaths.sileroVadPath.substringAfterLast('/')}",
+                        fontFamily = JetBrainsMonoFamily,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        text = "Speaker (CAM++): ${modelPaths.campPlusPath.substringAfterLast('/')}",
+                        fontFamily = JetBrainsMonoFamily,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        text = "LLM (Gemma 4): ${modelPaths.gemmaBasePath.substringAfterLast('/')}",
+                        fontFamily = JetBrainsMonoFamily,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(
+                        text = "LoRA Adapter: ${modelPaths.activeLoraAdapterPath?.substringAfterLast('/') ?: "None active"}",
+                        fontFamily = JetBrainsMonoFamily,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    if (modelPaths.missingFiles.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "Missing under models/:\n• ${modelPaths.missingFiles.joinToString("\n• ")}",
+                            fontFamily = JetBrainsMonoFamily,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = onDismiss) { Text("Close") }
+        },
+    )
 }
 
 private data class ActionCardSpec(
