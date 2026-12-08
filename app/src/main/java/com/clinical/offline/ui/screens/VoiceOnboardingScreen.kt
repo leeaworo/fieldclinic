@@ -84,14 +84,14 @@ fun VoiceOnboardingScreen(
     var permissionDeniedMessage by remember { mutableStateOf<String?>(null) }
 
     val micPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
+        contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
             permissionDeniedMessage = null
             onStartRecording()
         } else {
             permissionDeniedMessage =
-                "Microphone permission is required to record your 6-second voice print for offline speaker diarization."
+                "Microphone permission is required to record your voice print. Enable Microphone in App Info if needed."
         }
     }
 
@@ -100,11 +100,17 @@ fun VoiceOnboardingScreen(
             context,
             Manifest.permission.RECORD_AUDIO,
         ) == PackageManager.PERMISSION_GRANTED
+
         if (granted) {
             permissionDeniedMessage = null
             onStartRecording()
         } else {
-            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            runCatching {
+                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }.onFailure {
+                permissionDeniedMessage =
+                    "Unable to launch microphone permission prompt on this device."
+            }
         }
     }
 
@@ -136,7 +142,6 @@ fun VoiceOnboardingScreen(
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // High-contrast reading script card
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.medium,
@@ -160,7 +165,6 @@ fun VoiceOnboardingScreen(
 
             Spacer(modifier = Modifier.height(20.dp))
 
-            // Live amplitude visualizer & 6-second countdown
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.medium,
@@ -275,7 +279,6 @@ fun VoiceOnboardingScreen(
                 }
             }
 
-            // Status & error feedback
             val errorText = permissionDeniedMessage
                 ?: saveErrorMessage
                 ?: (recorderState.status as? VoiceRecordingStatus.RejectedSilent)?.message
@@ -315,7 +318,10 @@ fun VoiceOnboardingScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     OutlinedButton(
-                        onClick = onResetRecording,
+                        onClick = {
+                            permissionDeniedMessage = null
+                            onResetRecording()
+                        },
                         enabled = !isSavingVoicePrint,
                         modifier = Modifier
                             .weight(1f)
@@ -368,7 +374,6 @@ fun VoiceOnboardingScreen(
             }
         }
 
-        // Animated Green Checkmark Confirmation Overlay on DB Insert Success
         AnimatedVisibility(
             visible = showSuccessOverlay,
             enter = fadeIn() + scaleIn(initialScale = 0.88f, animationSpec = spring(stiffness = Spring.StiffnessMediumLow)),
