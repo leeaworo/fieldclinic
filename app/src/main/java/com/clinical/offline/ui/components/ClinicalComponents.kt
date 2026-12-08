@@ -4,8 +4,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -62,36 +65,66 @@ fun ClinicalTabletShell(
         )
     )
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(bgBrush)
             .windowInsetsPadding(WindowInsets.safeDrawing)
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 28.dp),
-        contentAlignment = Alignment.Center,
+            .imePadding(),
     ) {
-        ElevatedCard(
+        val isCompactWidth = maxWidth < 600.dp
+        val isCompactHeight = maxHeight < 500.dp
+
+        val outerHorizontalPadding = when {
+            maxWidth < 380.dp -> 10.dp
+            isCompactWidth -> 16.dp
+            else -> 24.dp
+        }
+        val outerVerticalPadding = when {
+            isCompactHeight -> 12.dp
+            isCompactWidth -> 18.dp
+            else -> 28.dp
+        }
+        val cardHorizontalPadding = when {
+            maxWidth < 380.dp -> 14.dp
+            isCompactWidth -> 20.dp
+            else -> 32.dp
+        }
+        val cardVerticalPadding = when {
+            isCompactHeight -> 14.dp
+            isCompactWidth -> 20.dp
+            else -> 28.dp
+        }
+
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = maxCardWidth),
-            shape = MaterialTheme.shapes.large,
-            elevation = CardDefaults.elevatedCardElevation(defaultElevation = 4.dp),
-            colors = CardDefaults.elevatedCardColors(
-                containerColor = MaterialTheme.colorScheme.surface,
-            ),
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = outerHorizontalPadding, vertical = outerVerticalPadding),
+            contentAlignment = Alignment.Center,
         ) {
-            Column(
+            ElevatedCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 32.dp, vertical = 28.dp),
-                content = content,
-            )
+                    .widthIn(max = maxCardWidth),
+                shape = MaterialTheme.shapes.large,
+                elevation = CardDefaults.elevatedCardElevation(defaultElevation = 4.dp),
+                colors = CardDefaults.elevatedCardColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = cardHorizontalPadding, vertical = cardVerticalPadding),
+                    content = content,
+                )
+            }
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OnboardingStepHeader(
     stepNumber: Int,
@@ -100,26 +133,27 @@ fun OnboardingStepHeader(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Alignment.CenterVertically,
         ) {
             Surface(
                 shape = RoundedCornerShape(50),
                 color = MaterialTheme.colorScheme.primaryContainer,
             ) {
                 Text(
-                    text = "OFFLINE PROVISIONING • STEP $stepNumber OF $totalSteps",
+                    text = "STEP $stepNumber/$totalSteps • OFFLINE SETUP",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                 )
             }
             Text(
                 text = stepLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp),
             )
         }
         Spacer(modifier = Modifier.height(10.dp))
@@ -135,6 +169,7 @@ fun OnboardingStepHeader(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FacilitySummaryCard(
     profile: ProvisionedClinicProfile,
@@ -152,7 +187,10 @@ fun FacilitySummaryCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Box(
                         modifier = Modifier
                             .size(40.dp)
@@ -168,7 +206,7 @@ fun FacilitySummaryCard(
                         )
                     }
                     Spacer(modifier = Modifier.width(12.dp))
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = profile.facilityName,
                             style = MaterialTheme.typography.titleMedium,
@@ -186,9 +224,9 @@ fun FacilitySummaryCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Row(
+            FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 RegionChip(regionCode = profile.regionDisplay)
                 RoleBadgePill(role = profile.role)
