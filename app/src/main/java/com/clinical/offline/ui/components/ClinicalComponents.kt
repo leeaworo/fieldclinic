@@ -136,11 +136,12 @@ fun OnboardingStepHeader(
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Surface(
                 shape = RoundedCornerShape(50),
                 color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.align(Alignment.CenterVertically),
             ) {
                 Text(
                     text = "STEP $stepNumber/$totalSteps • OFFLINE SETUP",
@@ -153,7 +154,9 @@ fun OnboardingStepHeader(
                 text = stepLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier
+                    .align(Alignment.CenterVertically)
+                    .padding(top = 2.dp),
             )
         }
         Spacer(modifier = Modifier.height(10.dp))
