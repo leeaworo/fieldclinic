@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -124,7 +122,6 @@ fun ClinicalTabletShell(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun OnboardingStepHeader(
     stepNumber: Int,
@@ -133,15 +130,14 @@ fun OnboardingStepHeader(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
-        FlowRow(
+        Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(
                 shape = RoundedCornerShape(50),
                 color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.align(Alignment.CenterVertically),
             ) {
                 Text(
                     text = "STEP $stepNumber/$totalSteps • OFFLINE SETUP",
@@ -154,9 +150,7 @@ fun OnboardingStepHeader(
                 text = stepLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .align(Alignment.CenterVertically)
-                    .padding(top = 2.dp),
+                modifier = Modifier.weight(1f),
             )
         }
         Spacer(modifier = Modifier.height(10.dp))
@@ -172,7 +166,6 @@ fun OnboardingStepHeader(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FacilitySummaryCard(
     profile: ProvisionedClinicProfile,
@@ -227,9 +220,9 @@ fun FacilitySummaryCard(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            FlowRow(
+            Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 RegionChip(regionCode = profile.regionDisplay)
                 RoleBadgePill(role = profile.role)
