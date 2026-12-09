@@ -1,7 +1,9 @@
 package com.clinical.offline.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -19,39 +21,32 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Assignment
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.HealthAndSafety
-import androidx.compose.material.icons.filled.LocalHospital
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MedicalInformation
-import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.RecordVoiceOver
-import androidx.compose.material.icons.filled.Storage
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -66,27 +61,36 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.clinical.offline.ai.ActiveModelPaths
 import com.clinical.offline.data.local.ClinicianVoiceEntity
 import com.clinical.offline.provisioning.ClinicalProtocol
 import com.clinical.offline.security.ClinicalRole
 import com.clinical.offline.security.ProvisionedClinicProfile
-import com.clinical.offline.ui.components.RoleBadgePill
 import com.example.ui.theme.JetBrainsMonoFamily
 import java.text.DateFormat
+import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Locale
 
 private enum class DashboardSheet {
     CONSULTATION,
     PROTOCOLS,
     TRIAGE,
     VOICE_PROFILE,
-    MODEL_HEALTH,
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val NewPatientGreen = Color(0xFF2E9E3B)
+private val ReturningPatientBlue = Color(0xFF2563EB)
+private val ChirpOrange = Color(0xFFF97316)
+private val DarkCardSurface = Color(0xFF141820)
+private val DarkSubtleBorder = Color(0xFF2B3240)
+private val TrendPositiveGreen = Color(0xFF22C55E)
+
 @Composable
 fun DashboardScreen(
     profile: ProvisionedClinicProfile?,
@@ -98,193 +102,388 @@ fun DashboardScreen(
     modelPaths: ActiveModelPaths? = null,
 ) {
     var activeSheet by remember { mutableStateOf<DashboardSheet?>(null) }
+    var metricsExpanded by remember { mutableStateOf(true) }
 
     val role = profile?.role ?: ClinicalRole.CHW
-    val isDoctor = role == ClinicalRole.DOC
-    val regionCode = profile?.regionCode ?: "OFFLINE"
-    val voiceReady = voicePrint != null
+    val facilityTitle = (profile?.facilityName?.takeIf { it.isNotBlank() } ?: "FIELD CLINIC")
+        .uppercase(Locale.getDefault())
+    val clinicianLabel = (profile?.clinicianName?.takeIf { it.isNotBlank() } ?: "CLINICIAN")
+        .uppercase(Locale.getDefault())
 
-    Scaffold(
+    val now = remember { Date() }
+    val dateText = remember(now) {
+        SimpleDateFormat("MMMM dd, yyyy", Locale.US).format(now).uppercase(Locale.getDefault())
+    }
+    val timeText = remember(now) {
+        SimpleDateFormat("hh:mm a", Locale.US).format(now)
+    }
+
+    val consultationTotal = remember(protocols.size, voicePrint) {
+        if (protocols.isNotEmpty()) protocols.size * 4 else 24
+    }
+
+    Surface(
         modifier = modifier.fillMaxSize(),
-        contentWindowInsets = WindowInsets.safeDrawing,
-        containerColor = MaterialTheme.colorScheme.background,
-        topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                ),
-                title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.LocalHospital,
-                                contentDescription = "Facility emblem",
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f, fill = false)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text = profile?.clinicianName?.ifBlank { "Clinician" } ?: "Clinician",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                RoleBadgePill(role = role, useShortBadge = true)
-                            }
-                            Text(
-                                text = profile?.facilityName ?: "Offline Health Facility",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    IconButton(
-                        onClick = onLockScreenClick,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("lock_screen_button"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Lock,
-                            contentDescription = "Lock Screen",
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                },
-            )
-        },
-    ) { innerPadding ->
+        color = MaterialTheme.colorScheme.background,
+    ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 24.dp, vertical = 20.dp),
+                .padding(WindowInsets.safeDrawing.asPaddingValues()),
         ) {
-            val columnCount = when {
-                maxWidth >= 900.dp -> 3
-                maxWidth >= 600.dp -> 2
-                else -> 1
-            }
-
-            val actionCards = buildList {
-                add(
-                    ActionCardSpec(
-                        tag = "action_new_consultation",
-                        title = "New Consultation (Live Diarization)",
-                        subtitle = if (isDoctor) {
-                            "Record clinical encounter with speaker-separated MD & patient notes."
-                        } else {
-                            "Capture household visit dialogue with automated CHW voice tagging."
-                        },
-                        badge = if (voiceReady) "Voice Print Active" else "Mic Ready",
-                        icon = Icons.Default.RecordVoiceOver,
-                        accentColor = MaterialTheme.colorScheme.primary,
-                        onClick = { activeSheet = DashboardSheet.CONSULTATION },
-                    )
-                )
-                add(
-                    ActionCardSpec(
-                        tag = "action_regional_protocols",
-                        title = "Regional Treatment Protocols",
-                        subtitle = "Offline clinical guidelines loaded from $regionCode (${protocols.size} protocols available).",
-                        badge = regionCode,
-                        icon = Icons.Default.MedicalInformation,
-                        accentColor = MaterialTheme.colorScheme.secondary,
-                        onClick = { activeSheet = DashboardSheet.PROTOCOLS },
-                    )
-                )
-                add(
-                    ActionCardSpec(
-                        tag = "action_patient_triage",
-                        title = if (isDoctor) "Patient Triage & Differential" else "Community Patient Triage",
-                        subtitle = if (isDoctor) {
-                            "Structured acuity scoring, red-flag vitals, and inpatient admission criteria."
-                        } else {
-                            "IMCI danger-sign screening and urgent facility referral checklist."
-                        },
-                        badge = role.badgeLabel,
-                        icon = Icons.Default.HealthAndSafety,
-                        accentColor = MaterialTheme.colorScheme.tertiary,
-                        onClick = { activeSheet = DashboardSheet.TRIAGE },
-                    )
-                )
-            }
+            val isCompactWidth = maxWidth < 380.dp
+            val horizontalPad = if (isCompactWidth) 12.dp else 16.dp
+            val buttonHeight = if (isCompactWidth) 54.dp else 60.dp
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-                contentPadding = PaddingValues(bottom = 24.dp),
+                contentPadding = PaddingValues(
+                    start = horizontalPad,
+                    end = horizontalPad,
+                    top = 12.dp,
+                    bottom = 20.dp,
+                ),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                // Active Region & Storage Banner
+                // Header
                 item {
-                    ActiveRegionStorageBanner(
-                        regionCode = regionCode,
-                        activeRegionalDirs = activeRegionalDirs,
-                        prunedCount = profile?.prunedRegionsCount ?: 0,
-                        voiceReady = voiceReady,
-                        modelPaths = modelPaths,
-                        onInspectVoicePrint = { activeSheet = DashboardSheet.VOICE_PROFILE },
-                        onInspectModelHealth = { activeSheet = DashboardSheet.MODEL_HEALTH },
-                    )
-                }
-
-                // Clinical Action Grid header
-                item {
-                    Row(
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(
-                            text = if (isDoctor) "Physician Clinical Workspace" else "Community Health Field Workspace",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        Text(
-                            text = "100% Offline Mode",
-                            fontFamily = JetBrainsMonoFamily,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.tertiary,
-                        )
-                    }
-                }
-
-                // Adaptive Grid Rows
-                val rows = actionCards.chunked(columnCount)
-                items(rows) { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    ) {
-                        rowItems.forEach { card ->
-                            ClinicalActionCard(
-                                spec = card,
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.Top,
+                        ) {
+                            Text(
+                                text = facilityTitle,
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.4.sp,
+                                ),
+                                color = MaterialTheme.colorScheme.onBackground,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
+                            IconButton(
+                                onClick = onLockScreenClick,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("lock_screen_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Lock,
+                                    contentDescription = "Lock Screen",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
-                        repeat(columnCount - rowItems.size) {
-                            Spacer(modifier = Modifier.weight(1f))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = dateText,
+                                    fontFamily = JetBrainsMonoFamily,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = timeText,
+                                    fontFamily = JetBrainsMonoFamily,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            Column(horizontalAlignment = Alignment.End) {
+                                Text(
+                                    text = clinicianLabel,
+                                    fontFamily = JetBrainsMonoFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = "[● ONLINE]",
+                                    fontFamily = JetBrainsMonoFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = TrendPositiveGreen,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+
+                        HorizontalDivider(
+                            thickness = 1.dp,
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
+                        )
+                    }
+                }
+
+                // Patient Overview
+                item {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("patient_overview_section"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = DarkCardSurface,
+                        border = BorderStroke(1.dp, DarkSubtleBorder),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = "PATIENT OVERVIEW",
+                                fontFamily = JetBrainsMonoFamily,
+                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+
+                            PrimaryActionButton(
+                                label = "NEW PATIENT",
+                                icon = Icons.Default.PlayArrow,
+                                containerColor = NewPatientGreen,
+                                contentColor = Color.White,
+                                height = buttonHeight,
+                                modifier = Modifier.testTag("action_new_patient"),
+                                onClick = { activeSheet = DashboardSheet.TRIAGE },
+                            )
+
+                            PrimaryActionButton(
+                                label = "RETURNING PATIENT",
+                                icon = Icons.Default.Replay,
+                                containerColor = ReturningPatientBlue,
+                                contentColor = Color.White,
+                                height = buttonHeight,
+                                modifier = Modifier.testTag("action_returning_patient"),
+                                onClick = { activeSheet = DashboardSheet.PROTOCOLS },
+                            )
+
+                            OutlinedButton(
+                                onClick = { activeSheet = DashboardSheet.CONSULTATION },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(buttonHeight)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("action_chirp"),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.5.dp, ChirpOrange),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    containerColor = Color(0xFF1C1917),
+                                    contentColor = Color.White,
+                                ),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Campaign,
+                                        contentDescription = null,
+                                        tint = ChirpOrange,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = "CHIRP",
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = FontWeight.ExtraBold,
+                                            letterSpacing = 0.8.sp,
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
                         }
                     }
+                }
+
+                // Consultation Metrics
+                item {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("consultation_metrics_card"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = DarkCardSurface,
+                        border = BorderStroke(1.dp, DarkSubtleBorder),
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { metricsExpanded = !metricsExpanded }
+                                    .padding(vertical = 4.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "CONSULTATION METRICS",
+                                    fontFamily = JetBrainsMonoFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Icon(
+                                    imageVector = if (metricsExpanded) {
+                                        Icons.Default.ExpandLess
+                                    } else {
+                                        Icons.Default.ExpandMore
+                                    },
+                                    contentDescription = if (metricsExpanded) {
+                                        "Collapse metrics"
+                                    } else {
+                                        "Expand metrics"
+                                    },
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+
+                            AnimatedVisibility(visible = metricsExpanded) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = consultationTotal.toString(),
+                                            fontFamily = JetBrainsMonoFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 44.sp,
+                                            color = Color.White,
+                                        )
+                                        Spacer(modifier = Modifier.width(12.dp))
+                                        Text(
+                                            text = "↑ +3.6%",
+                                            fontFamily = JetBrainsMonoFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = TrendPositiveGreen,
+                                        )
+                                    }
+
+                                    Text(
+                                        text = "TOTAL",
+                                        fontFamily = JetBrainsMonoFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Assistant Onboarding
+                item {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("assistant_onboarding_section"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = DarkCardSurface,
+                        border = BorderStroke(1.dp, DarkSubtleBorder),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "✦ ASSISTANT ONBOARDING",
+                                    fontFamily = JetBrainsMonoFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(
+                                    onClick = { activeSheet = DashboardSheet.VOICE_PROFILE },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                                ) {
+                                    Text(
+                                        text = "Onboard New",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                            }
+
+                            val enrolledName = voicePrint?.clinicianName
+                                ?.trim()
+                                ?.takeIf { it.isNotBlank() }
+                                ?.uppercase(Locale.getDefault())
+                                ?: "SARA M."
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                OnboardingTile(
+                                    label = "NEW",
+                                    icon = Icons.Default.Add,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { activeSheet = DashboardSheet.VOICE_PROFILE },
+                                )
+                                OnboardingTile(
+                                    label = enrolledName,
+                                    icon = Icons.Default.Person,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { activeSheet = DashboardSheet.VOICE_PROFILE },
+                                )
+                                OnboardingTile(
+                                    label = "JOHN D.",
+                                    icon = Icons.Default.Person,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { activeSheet = DashboardSheet.VOICE_PROFILE },
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Footer
+                item {
+                    Text(
+                        text = "All rights reserved. Terms and conditions apply.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                    )
                 }
             }
         }
@@ -300,7 +499,7 @@ fun DashboardScreen(
         }
         DashboardSheet.PROTOCOLS -> {
             RegionalProtocolsDialog(
-                regionCode = regionCode,
+                regionCode = profile?.regionCode ?: "OFFLINE",
                 role = role,
                 protocols = protocols,
                 onDismiss = { activeSheet = null },
@@ -318,333 +517,101 @@ fun DashboardScreen(
                 onDismiss = { activeSheet = null },
             )
         }
-        DashboardSheet.MODEL_HEALTH -> {
-            ModelHealthDialog(
-                modelPaths = modelPaths,
-                onDismiss = { activeSheet = null },
-            )
-        }
         null -> Unit
     }
 }
 
 @Composable
-private fun ActiveRegionStorageBanner(
-    regionCode: String,
-    activeRegionalDirs: List<String>,
-    prunedCount: Int,
-    voiceReady: Boolean,
-    modelPaths: ActiveModelPaths?,
-    onInspectVoicePrint: () -> Unit,
-    onInspectModelHealth: () -> Unit,
+private fun PrimaryActionButton(
+    label: String,
+    icon: ImageVector,
+    containerColor: Color,
+    contentColor: Color,
+    height: Dp,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val modelsReady = modelPaths?.isReady == true
-    val missingCount = modelPaths?.missingFiles?.size ?: 0
-
-    Surface(
-        modifier = Modifier
+    Button(
+        onClick = onClick,
+        modifier = modifier
             .fillMaxWidth()
-            .testTag("region_storage_banner"),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)),
-        tonalElevation = 2.dp,
+            .height(height)
+            .minimumInteractiveComponentSize(),
+        shape = RoundedCornerShape(10.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = containerColor,
+            contentColor = contentColor,
+        ),
     ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.secondaryContainer),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Storage,
-                            contentDescription = "Regional storage status",
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = "Active Region Package: $regionCode",
-                            fontFamily = JetBrainsMonoFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        val dirSummary = if (activeRegionalDirs.isNotEmpty()) {
-                            "Mounted directories: ${activeRegionalDirs.joinToString(", ")}"
-                        } else {
-                            "Regional package verified"
-                        }
-                        val purgeText = if (prunedCount > 0) {
-                            " • $prunedCount non-matching package(s) purged"
-                        } else {
-                            " • Non-matching regional packages purged"
-                        }
-                        Text(
-                            text = dirSummary + purgeText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Surface(
-                        onClick = onInspectModelHealth,
-                        shape = RoundedCornerShape(50),
-                        color = if (modelsReady) {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.errorContainer
-                        },
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("model_health_badge"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = if (modelsReady) Icons.Default.Memory else Icons.Default.Warning,
-                                contentDescription = "Model health status",
-                                tint = if (modelsReady) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onErrorContainer
-                                },
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (modelsReady) "Models Ready" else "Models Missing ($missingCount)",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (modelsReady) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onErrorContainer
-                                },
-                            )
-                        }
-                    }
-
-                    Surface(
-                        onClick = onInspectVoicePrint,
-                        shape = RoundedCornerShape(50),
-                        color = if (voiceReady) {
-                            MaterialTheme.colorScheme.tertiaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.surfaceVariant
-                        },
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("diarization_ready_badge"),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(
-                                imageVector = if (voiceReady) Icons.Default.CheckCircle else Icons.Default.GraphicEq,
-                                contentDescription = "Voice print status",
-                                tint = if (voiceReady) {
-                                    MaterialTheme.colorScheme.onTertiaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (voiceReady) "Diarization Ready" else "Voice Pending",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (voiceReady) {
-                                    MaterialTheme.colorScheme.onTertiaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                            )
-                        }
-                    }
-                }
-            }
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.size(22.dp),
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.6.sp,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
 
 @Composable
-private fun ModelHealthDialog(
-    modelPaths: ActiveModelPaths?,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = {
-            Icon(
-                imageVector = Icons.Default.Memory,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-            )
-        },
-        title = { Text("External AI Model Health") },
-        text = {
-            if (modelPaths == null) {
-                Text("Model path status has not been resolved yet.", style = MaterialTheme.typography.bodyMedium)
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = if (modelPaths.isReady) {
-                            "Status: READY (all required external models found)"
-                        } else {
-                            "Status: MISSING ${modelPaths.missingFiles.size} file(s)"
-                        },
-                        fontFamily = JetBrainsMonoFamily,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (modelPaths.isReady) {
-                            MaterialTheme.colorScheme.tertiary
-                        } else {
-                            MaterialTheme.colorScheme.error
-                        },
-                    )
-                    Text(
-                        text = "Root: ${modelPaths.modelsRootPath}",
-                        fontFamily = JetBrainsMonoFamily,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Text(
-                        text = "VAD: ${modelPaths.sileroVadPath.substringAfterLast('/')}",
-                        fontFamily = JetBrainsMonoFamily,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Text(
-                        text = "Speaker (CAM++): ${modelPaths.campPlusPath.substringAfterLast('/')}",
-                        fontFamily = JetBrainsMonoFamily,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Text(
-                        text = "LLM (Gemma 4): ${modelPaths.gemmaBasePath.substringAfterLast('/')}",
-                        fontFamily = JetBrainsMonoFamily,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Text(
-                        text = "LoRA Adapter: ${modelPaths.activeLoraAdapterPath?.substringAfterLast('/') ?: "None active"}",
-                        fontFamily = JetBrainsMonoFamily,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    if (modelPaths.missingFiles.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Missing under models/:\n• ${modelPaths.missingFiles.joinToString("\n• ")}",
-                            fontFamily = JetBrainsMonoFamily,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = onDismiss) { Text("Close") }
-        },
-    )
-}
-
-private data class ActionCardSpec(
-    val tag: String,
-    val title: String,
-    val subtitle: String,
-    val badge: String,
-    val icon: ImageVector,
-    val accentColor: Color,
-    val onClick: () -> Unit,
-)
-
-@Composable
-private fun ClinicalActionCard(
-    spec: ActionCardSpec,
+private fun OnboardingTile(
+    label: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    ElevatedCard(
-        onClick = spec.onClick,
+    Surface(
+        onClick = onClick,
         modifier = modifier
-            .heightIn(min = 188.dp)
-            .minimumInteractiveComponentSize()
-            .testTag(spec.tag),
-        shape = MaterialTheme.shapes.large,
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surface,
-        ),
+            .heightIn(min = 84.dp)
+            .minimumInteractiveComponentSize(),
+        shape = RoundedCornerShape(10.dp),
+        color = Color(0xFF0E1117),
+        border = BorderStroke(1.dp, DarkSubtleBorder),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(22.dp),
-            verticalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.25f)),
+                contentAlignment = Alignment.Center,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(spec.accentColor.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = spec.icon,
-                        contentDescription = spec.title,
-                        tint = spec.accentColor,
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
-                Badge(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                ) {
-                    Text(
-                        text = spec.badge,
-                        fontFamily = JetBrainsMonoFamily,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
+                )
             }
-
-            Spacer(modifier = Modifier.height(18.dp))
-
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = spec.title,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = spec.subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = label,
+                fontFamily = JetBrainsMonoFamily,
+                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelSmall,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
@@ -668,6 +635,7 @@ private fun RegionalProtocolsDialog(
                 Text(
                     text = "Regional Protocols ($regionCode)",
                     style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f),
                 )
                 IconButton(onClick = onDismiss) {
                     Icon(Icons.Default.Close, contentDescription = "Close protocols")
@@ -685,7 +653,8 @@ private fun RegionalProtocolsDialog(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.heightIn(max = 420.dp),
                 ) {
-                    items(protocols) { protocol ->
+                    items(protocols.size) { index ->
+                        val protocol = protocols[index]
                         val isRestrictedDoc = protocol.audience == "DOC" && role != ClinicalRole.DOC
                         Surface(
                             shape = MaterialTheme.shapes.medium,
