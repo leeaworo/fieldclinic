@@ -105,7 +105,9 @@ private val OfflineAmber = Color(0xFFF59E0B)
 private fun rememberDeviceOnlineStatus(): Boolean {
     val context = LocalContext.current
     val connectivityManager = remember(context) {
-        context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        runCatching {
+            context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        }.getOrNull()
     }
 
     var isOnline by remember(connectivityManager) {
@@ -137,10 +139,20 @@ private fun rememberDeviceOnlineStatus(): Boolean {
             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             .build()
 
-        runCatching { cm.registerNetworkCallback(request, callback) }
+        try {
+            cm.registerNetworkCallback(request, callback)
+        } catch (_: SecurityException) {
+            isOnline = false
+        } catch (_: Exception) {
+            isOnline = false
+        }
 
         onDispose {
-            runCatching { cm.unregisterNetworkCallback(callback) }
+            try {
+                cm.unregisterNetworkCallback(callback)
+            } catch (_: Exception) {
+                // Ignore cleanup errors on teardown
+            }
         }
     }
 
@@ -149,10 +161,16 @@ private fun rememberDeviceOnlineStatus(): Boolean {
 
 private fun isCurrentlyOnline(cm: ConnectivityManager?): Boolean {
     if (cm == null) return false
-    val activeNetwork = cm.activeNetwork ?: return false
-    val caps = cm.getNetworkCapabilities(activeNetwork) ?: return false
-    return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    return try {
+        val activeNetwork = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(activeNetwork) ?: return false
+        caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    } catch (_: SecurityException) {
+        false
+    } catch (_: Exception) {
+        false
+    }
 }
 
 @Composable
@@ -211,7 +229,7 @@ fun DashboardScreen(
                 ),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                // 1. Top Header (~12-15% screen estate): single-line hospital title + status
+                // 1. Top Header
                 item {
                     Column(
                         modifier = Modifier
@@ -312,7 +330,7 @@ fun DashboardScreen(
                     }
                 }
 
-                // 2. Patient Overview (~45-50% screen estate): tall 64-72dp primary buttons
+                // 2. Patient Overview
                 item {
                     Surface(
                         modifier = Modifier
@@ -398,7 +416,7 @@ fun DashboardScreen(
                     }
                 }
 
-                // 3. Consultation Metrics (~8-10% screen estate): collapsed single-row strip by default
+                // 3. Consultation Metrics (Collapsed by default)
                 item {
                     Surface(
                         modifier = Modifier
@@ -510,7 +528,7 @@ fun DashboardScreen(
                     }
                 }
 
-                // 4. Assistant Onboarding (~20-25% screen estate): square avatar tiles
+                // 4. Assistant Onboarding
                 item {
                     Surface(
                         modifier = Modifier
